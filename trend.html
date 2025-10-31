@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>🧭 Trend Agent — Descoberta de Pautas</title>
+  <style>
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f8fafc;
+      color: #1e293b;
+      margin: 0;
+      padding: 2rem;
+      max-width: 900px;
+      margin-inline: auto;
+    }
+    h1 {
+      color: #1d4ed8;
+      text-align: center;
+    }
+    input, button {
+      font-size: 1rem;
+      padding: 0.6rem;
+      border-radius: 0.5rem;
+      border: 1px solid #cbd5e1;
+    }
+    input { width: 70%; }
+    button {
+      background: #2563eb;
+      color: white;
+      cursor: pointer;
+      transition: background 0.3s;
+    }
+    button:hover { background: #1e40af; }
+    .tema {
+      background: white;
+      border-radius: 1rem;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+      padding: 1rem 1.5rem;
+      margin: 1.5rem 0;
+    }
+    h2 {
+      color: #2563eb;
+      margin-bottom: 0.5rem;
+    }
+    #pautas { margin-top: 2rem; }
+    .loading { color: #64748b; font-style: italic; }
+    footer {
+      text-align: center;
+      color: #94a3b8;
+      margin-top: 2rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>🧭 Trend Agent — Descoberta de Pautas</h1>
+  <p>Digite sua <strong>OpenAI API Key</strong> abaixo (ela é usada localmente, nunca enviada a nenhum servidor):</p>
+  <input type="password" id="apiKey" placeholder="sk-..." />
+  <button id="gerar">Gerar Pautas</button>
+
+  <div id="status" class="loading"></div>
+  <div id="pautas"></div>
+
+  <footer>Gerado localmente — Trend Agent © 2025</footer>
+
+  <script>
+    const statusDiv = document.getElementById("status");
+    const pautasDiv = document.getElementById("pautas");
+    const botao = document.getElementById("gerar");
+
+    async function getGoogleTrends() {
+      const resp = await fetch("https://trends.google.com/trending/rss?geo=BR");
+      const xml = await resp.text();
+      const parser = new DOMParser();
+      const doc = parser.parseFromString(xml, "application/xml");
+      return Array.from(doc.querySelectorAll("item title"))
+                  .slice(0, 10)
+                  .map(el => el.textContent);
+    }
+
+    async function gerarPauta(tema, apiKey) {
+      const prompt = `
+      Gere 3 ideias de pauta jornalística criativas sobre o tema "${tema}".
+      Para cada uma, inclua:
+      - Título
+      - Subtítulo
+      - Formato sugerido (artigo, vídeo, podcast, etc)
+      Responda em formato simples com quebras de linha.`;
+      
+      const body = {
+        model: "gpt-4o-mini",
+        messages: [{ role: "user", content: prompt }],
+        temperature: 0.8
+      };
+
+      const res = await fetch("https://api.openai.com/v1/chat/completions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Authorization": `Bearer ${apiKey}`
+        },
+        body: JSON.stringify(body)
+      });
+
+      if (!res.ok) {
+        throw new Error("Erro ao chamar API da OpenAI: " + res.status);
+      }
+
+      const data = await res.json();
+      return data.choices[0].message.content;
+    }
+
+    botao.addEventListener("click", async () => {
+      const apiKey = document.getElementById("apiKey").value.trim();
+      if (!apiKey) {
+        alert("Por favor, insira sua chave OpenAI (sk-...)");
+        return;
+      }
+
+      botao.disabled = true;
+      statusDiv.textContent = "🔍 Buscando tendências do Google...";
+      pautasDiv.innerHTML = "";
+
+      try {
+        const temas = await getGoogleTrends();
+        statusDiv.textContent = `🧠 Gerando pautas para ${temas.length} tendências...`;
+
+        for (const tema of temas) {
+          const container = document.createElement("div");
+          container.className = "tema";
+          container.innerHTML = `<h2>🔹 ${tema}</h2><p class='loading'>Gerando ideias...</p>`;
+          pautasDiv.appendChild(container);
+
+          try {
+            const ideias = await gerarPauta(tema, apiKey);
+            container.querySelector("p").innerHTML = ideias.replace(/\n/g, "<br>");
+          } catch (e) {
+            container.querySelector("p").innerHTML = `<span style="color:red;">Erro ao gerar pauta.</span>`;
+            console.error(e);
+          }
+        }
+
+        statusDiv.textContent = "✅ Concluído! Todas as pautas foram geradas.";
+      } catch (e) {
+        console.error(e);
+        statusDiv.textContent = "❌ Ocorreu um erro ao buscar ou gerar pautas.";
+      }
+
+      botao.disabled = false;
+    });
+  </script>
+</body>
+</html>
